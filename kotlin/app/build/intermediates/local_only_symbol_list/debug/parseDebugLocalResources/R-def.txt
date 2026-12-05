@@ -12,5 +12,8 @@ color emerald_text_muted
 color emerald_text_primary
 color emerald_text_secondary
 color emerald_warning
+drawable ic_emerald_logo
+mipmap ic_launcher
+mipmap ic_launcher_round
 string app_name
 style Theme.EmeraldSecure

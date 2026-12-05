@@ -106,12 +106,10 @@ class LockScreenActivity : AppCompatActivity() {
                 try {
                     setImageDrawable(packageManager.getApplicationIcon(pkg))
                 } catch (_: Exception) {
-                    setImageResource(android.R.drawable.ic_lock_lock)
-                    setColorFilter(primaryColor)
+                    setImageResource(R.drawable.ic_emerald_logo)
                 }
             } else {
-                setImageResource(android.R.drawable.ic_lock_lock)
-                setColorFilter(primaryColor)
+                setImageResource(R.drawable.ic_emerald_logo)
             }
         }
 
