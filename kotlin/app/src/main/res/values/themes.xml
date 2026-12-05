@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.EmeraldSecure" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/emerald_primary</item>
+        <item name="colorOnPrimary">@color/emerald_bg</item>
+        <item name="colorSurface">@color/emerald_surface</item>
+        <item name="colorOnSurface">@color/emerald_text_primary</item>
+        <item name="android:windowBackground">@color/emerald_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

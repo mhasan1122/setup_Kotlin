@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Learn Kotlin</string>
+    <color name="emerald_bg">#071A16</color>
+    <color name="emerald_border">#1E4D40</color>
+    <color name="emerald_error">#EF4444</color>
+    <color name="emerald_primary">#10B981</color>
+    <color name="emerald_primary_dark">#059669</color>
+    <color name="emerald_primary_soft">#2610B981</color>
+    <color name="emerald_surface">#0D2620</color>
+    <color name="emerald_surface_elevated">#12332B</color>
+    <color name="emerald_text_muted">#5F857B</color>
+    <color name="emerald_text_primary">#ECFDF5</color>
+    <color name="emerald_text_secondary">#94B8AE</color>
+    <color name="emerald_warning">#F59E0B</color>
+    <string name="app_name">Emerald Secure</string>
+    <style name="Theme.EmeraldSecure" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/emerald_primary</item>
+        <item name="colorOnPrimary">@color/emerald_bg</item>
+        <item name="colorSurface">@color/emerald_surface</item>
+        <item name="colorOnSurface">@color/emerald_text_primary</item>
+        <item name="android:windowBackground">@color/emerald_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

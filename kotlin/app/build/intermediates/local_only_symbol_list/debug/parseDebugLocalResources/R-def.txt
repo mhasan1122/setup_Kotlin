@@ -1,3 +1,16 @@
 R_DEF: Internal format may change without notice
 local
+color emerald_bg
+color emerald_border
+color emerald_error
+color emerald_primary
+color emerald_primary_dark
+color emerald_primary_soft
+color emerald_surface
+color emerald_surface_elevated
+color emerald_text_muted
+color emerald_text_primary
+color emerald_text_secondary
+color emerald_warning
 string app_name
+style Theme.EmeraldSecure
