@@ -16,6 +16,7 @@ import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -23,19 +24,23 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var store: SecurityStore
     private lateinit var adapter: AppListAdapter
     private val allApps = mutableListOf<AppEntry>()
+    private val bgExecutor = Executors.newSingleThreadExecutor()
 
     private var isGateVerified = false
+    private var currentQuery = ""
 
+    private lateinit var headerView: LinearLayout
     private lateinit var statusPill: TextView
     private lateinit var permissionCard: LinearLayout
     private lateinit var usagePermBtn: TextView
@@ -79,20 +84,25 @@ class MainActivity : AppCompatActivity() {
         EdgeToEdgeHelper.enable(this)
         store = SecurityStore(this)
 
-        buildDashboardUi()
-        loadInstalledApps()
-
         if (store.hasAnyCredential() && !isGateVerified) {
             selfGateLauncher.launch(LockScreenActivity.createSelfGateIntent(this))
         } else {
             isGateVerified = true
         }
+
+        buildDashboardUi()
+        loadInstalledAppsAsync()
     }
 
     override fun onResume() {
         super.onResume()
         refreshUiState()
         syncServiceState()
+    }
+
+    override fun onDestroy() {
+        bgExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun buildDashboardUi() {
@@ -104,15 +114,12 @@ class MainActivity : AppCompatActivity() {
         val textPrimary = ContextCompat.getColor(this, R.color.emerald_text_primary)
         val textSecondary = ContextCompat.getColor(this, R.color.emerald_text_secondary)
 
-        val scroll = NestedScrollView(this).apply {
-            setBackgroundColor(bgColor)
-            isFillViewport = true
-        }
-        EdgeToEdgeHelper.applySystemBarInsets(scroll)
-
-        val root = LinearLayout(this).apply {
+        headerView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(28))
+            layoutParams = RecyclerView.LayoutParams(
+                RecyclerView.LayoutParams.MATCH_PARENT,
+                RecyclerView.LayoutParams.WRAP_CONTENT
+            )
         }
 
         // Header
@@ -127,20 +134,17 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val appTitle = TextView(this).apply {
+        headerTitles.addView(TextView(this).apply {
             text = "Emerald Secure"
             setTextColor(textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-        }
+        })
 
-        val appSub = TextView(this).apply {
+        headerTitles.addView(TextView(this).apply {
             text = "Professional App Lock"
             setTextColor(textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        }
-
-        headerTitles.addView(appTitle)
-        headerTitles.addView(appSub)
+        })
 
         statusPill = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
@@ -149,7 +153,7 @@ class MainActivity : AppCompatActivity() {
 
         headerRow.addView(headerTitles)
         headerRow.addView(statusPill)
-        root.addView(headerRow)
+        headerView.addView(headerRow)
 
         // Permissions Card
         permissionCard = createCard(surfaceColor, borderColor).apply {
@@ -161,18 +165,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val permTitle = TextView(this).apply {
+        permissionCard.addView(TextView(this).apply {
             text = "Permissions Needed for Background Lock"
             setTextColor(textPrimary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(0, 0, 0, dp(4))
-        }
-        val permDesc = TextView(this).apply {
+        })
+        permissionCard.addView(TextView(this).apply {
             text = "Grant these so Emerald Secure can lock other apps on your phone."
             setTextColor(textSecondary)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(0, 0, 0, dp(12))
-        }
+        })
 
         val permBtnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -197,10 +201,8 @@ class MainActivity : AppCompatActivity() {
 
         permBtnRow.addView(usagePermBtn)
         permBtnRow.addView(overlayPermBtn)
-        permissionCard.addView(permTitle)
-        permissionCard.addView(permDesc)
         permissionCard.addView(permBtnRow)
-        root.addView(permissionCard)
+        headerView.addView(permissionCard)
 
         // Security Controls Card
         val securityCard = createCard(surfaceColor, borderColor).apply {
@@ -249,6 +251,13 @@ class MainActivity : AppCompatActivity() {
                 store.isProtectionEnabled = isChecked
                 if (isChecked) {
                     requestNotificationsIfNeeded()
+                    if (!hasUsageStatsPermission() || !Settings.canDrawOverlays(this@MainActivity)) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Grant Usage Access & Overlay Access above to lock apps",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
                 refreshUiState()
                 syncServiceState()
@@ -386,7 +395,7 @@ class MainActivity : AppCompatActivity() {
         credRow.addView(patternActionBtn)
         credRow.addView(testBtn)
         securityCard.addView(credRow)
-        root.addView(securityCard)
+        headerView.addView(securityCard)
 
         // Apps Section Header
         val appsHeaderRow = LinearLayout(this).apply {
@@ -401,11 +410,12 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })
         appsCountView = TextView(this).apply {
+            text = "Loading..."
             setTextColor(primaryColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         }
         appsHeaderRow.addView(appsCountView)
-        root.addView(appsHeaderRow)
+        headerView.addView(appsHeaderRow)
 
         // Search Input
         val searchBox = EditText(this).apply {
@@ -429,51 +439,60 @@ class MainActivity : AppCompatActivity() {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    filterApps(s?.toString().orEmpty())
+                    currentQuery = s?.toString().orEmpty()
+                    filterApps(currentQuery)
                 }
                 override fun afterTextChanged(s: Editable?) {}
             })
         }
-        root.addView(searchBox)
+        headerView.addView(searchBox)
 
-        // RecyclerView
-        adapter = AppListAdapter { entry, locked ->
+        // RecyclerView with ConcatAdapter (Header + App List)
+        adapter = AppListAdapter(packageManager) { entry, locked ->
             store.setPackageLocked(entry.packageName, locked)
             updateAppsCount()
         }
 
+        val headerAdapter = HeaderAdapter(headerView)
         val recycler = RecyclerView(this).apply {
+            setBackgroundColor(bgColor)
+            clipToPadding = false
+            setPadding(dp(20), dp(20), dp(20), dp(28))
             layoutManager = LinearLayoutManager(this@MainActivity)
-            adapter = this@MainActivity.adapter
-            isNestedScrollingEnabled = false
+            adapter = ConcatAdapter(headerAdapter, adapter)
         }
-        root.addView(recycler)
-
-        scroll.addView(root)
-        setContentView(scroll)
+        EdgeToEdgeHelper.applySystemBarInsets(recycler)
+        setContentView(recycler)
     }
 
-    private fun loadInstalledApps() {
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
-            addCategory(Intent.CATEGORY_LAUNCHER)
+    private fun loadInstalledAppsAsync() {
+        bgExecutor.execute {
+            val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+            }
+            val resolved = packageManager.queryIntentActivities(mainIntent, 0)
+            val lockedSet = store.getLockedPackages()
+
+            val seen = HashSet<String>()
+            val loaded = ArrayList<AppEntry>(resolved.size)
+
+            for (info in resolved) {
+                val pkg = info.activityInfo.packageName ?: continue
+                if (pkg == packageName || !seen.add(pkg)) continue
+                val label = info.loadLabel(packageManager)?.toString() ?: pkg
+                loaded.add(AppEntry(pkg, label, lockedSet.contains(pkg)))
+            }
+
+            loaded.sortWith(compareByDescending<AppEntry> { it.isLocked }.thenBy { it.label.lowercase() })
+
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                allApps.clear()
+                allApps.addAll(loaded)
+                filterApps(currentQuery)
+                updateAppsCount()
+            }
         }
-        val resolved = packageManager.queryIntentActivities(mainIntent, 0)
-        val lockedSet = store.getLockedPackages()
-
-        val seen = HashSet<String>()
-        allApps.clear()
-
-        for (info in resolved) {
-            val pkg = info.activityInfo.packageName ?: continue
-            if (pkg == packageName || !seen.add(pkg)) continue
-            val label = info.loadLabel(packageManager)?.toString() ?: pkg
-            val icon = info.loadIcon(packageManager)
-            allApps.add(AppEntry(pkg, label, icon, lockedSet.contains(pkg)))
-        }
-
-        allApps.sortWith(compareByDescending<AppEntry> { it.isLocked }.thenBy { it.label.lowercase() })
-        adapter.submitList(allApps)
-        updateAppsCount()
     }
 
     private fun filterApps(query: String) {
@@ -521,9 +540,9 @@ class MainActivity : AppCompatActivity() {
 
         protectionSwitch.setOnCheckedChangeListener(null)
         protectionSwitch.isChecked = store.isProtectionEnabled
-        protectionSwitch.setOnCheckedChangeListener { _, isChecked ->
+        protectionSwitch.setOnCheckedChangeListener { switchView, isChecked ->
             if (isChecked && !store.hasAnyCredential()) {
-                protectionSwitch.isChecked = false
+                switchView.isChecked = false
                 Toast.makeText(this, "Set a PIN or Pattern first", Toast.LENGTH_SHORT).show()
                 setupLauncher.launch(SetupAuthActivity.createIntent(this, AuthMethod.PIN))
                 return@setOnCheckedChangeListener
@@ -654,4 +673,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
+
+    private class HeaderAdapter(
+        private val view: View
+    ) : RecyclerView.Adapter<HeaderAdapter.VH>() {
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(view)
+        override fun onBindViewHolder(holder: VH, position: Int) {}
+        override fun getItemCount(): Int = 1
+        class VH(v: View) : RecyclerView.ViewHolder(v)
+    }
 }

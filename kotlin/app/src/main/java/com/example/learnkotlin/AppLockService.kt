@@ -218,7 +218,7 @@ class AppLockService : Service() {
     companion object {
         private const val CHANNEL_ID = "emerald_secure_monitor"
         private const val NOTIFICATION_ID = 1001
-        private const val POLL_INTERVAL_MS = 300L
-        private const val LOCK_COOLDOWN_MS = 900L
+        private const val POLL_INTERVAL_MS = 150L
+        private const val LOCK_COOLDOWN_MS = 700L
     }
 }
